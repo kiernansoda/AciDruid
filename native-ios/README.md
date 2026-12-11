@@ -1,6 +1,6 @@
 # AciDruid (native iOS, SwiftUI)
 
-Scaffold ported from the Expo app in the repo root. Open `AciDruid.xcodeproj`, pick a team under
+Scaffold ported from the Expo app in `../ritm-707-app`. Open `AciDruid.xcodeproj`, pick a team under
 Signing & Capabilities, and run on a device or simulator (iOS 17+).
 
 ## What is ported

@@ -6,7 +6,14 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		8386A3DC30CC84980032BF65 /* AciDruid.icon in Resources */ = {isa = PBXBuildFile; fileRef = 8386A3DB30CC84980032BF65 /* AciDruid.icon */; };
+		8386A3E030CC86240032BF65 /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8386A3DF30CC86240032BF65 /* Media.xcassets */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
+		8386A3DB30CC84980032BF65 /* AciDruid.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AciDruid.icon; sourceTree = "<group>"; };
+		8386A3DF30CC86240032BF65 /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
 		AC0000000000000000000001 /* AciDruid.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AciDruid.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -32,6 +39,8 @@
 		AC0000000000000000000004 = {
 			isa = PBXGroup;
 			children = (
+				8386A3DF30CC86240032BF65 /* Media.xcassets */,
+				8386A3DB30CC84980032BF65 /* AciDruid.icon */,
 				AC0000000000000000000002 /* AciDruid */,
 				AC0000000000000000000005 /* Products */,
 			);
@@ -109,6 +118,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8386A3DC30CC84980032BF65 /* AciDruid.icon in Resources */,
+				8386A3E030CC86240032BF65 /* Media.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -227,6 +238,7 @@
 		AC0000000000000000000014 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -250,6 +262,7 @@
 		AC0000000000000000000015 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
