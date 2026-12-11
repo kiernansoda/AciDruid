@@ -1,0 +1,2156 @@
+{
+  "$schema": "lux-capability-spec/v1",
+  "id": "step-sequencer",
+  "name": "AciDruid",
+  "description": "A drum machine and TB-303 style bassline sequencer: 16 steps, velocity, per-drum tune and decay, filters and genre starter patterns, with a guided \"Teach me\" mode and coach tooltips.",
+  "source": {
+    "app": "test-lux-experience",
+    "widget": "src/lux/widgets/aiux-step-sequencer",
+    "route": "/sequencer"
+  },
+  "target": {
+    "platform": "iOS",
+    "framework": "Expo (React Native)",
+    "language": "JavaScript/TypeScript",
+    "audio": "react-native-audio-api (Web Audio API implementation)",
+    "build": "Expo development build (not Expo Go); install locally with npx expo run:ios",
+    "notes": "Standalone, offline. No ServiceNow dependency. Audio DSP in this spec was written against Web Audio, so voices, filters, envelopes, reverb and delay can port near-verbatim."
+  },
+  "sequencer": {
+    "steps": 16,
+    "stepsPerBeat": 4,
+    "stepUnit": "16th note",
+    "bpm": {
+      "min": 60,
+      "max": 200,
+      "step": 1
+    },
+    "stepDurationSeconds": "60 / bpm / 4",
+    "scheduling": {
+      "lookaheadMs": 25,
+      "scheduleAheadSeconds": 0.1,
+      "startOffsetSeconds": 0.05,
+      "note": "Drums and bass run on independent clocks so bass speed does not change drum timing. Playhead UI follows audible time, not scheduled time. Patterns can be edited live while playing."
+    }
+  },
+  "drums": {
+    "tracks": [
+      {
+        "id": "kick",
+        "label": "Kick",
+        "order": 0
+      },
+      {
+        "id": "snare",
+        "label": "Snare",
+        "order": 1
+      },
+      {
+        "id": "openHat",
+        "label": "Open Hi-Hat",
+        "order": 2
+      },
+      {
+        "id": "closedHat",
+        "label": "Closed Hi-Hat",
+        "order": 3
+      }
+    ],
+    "velocity": {
+      "levels": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "meaning": "0 off, 1 soft .. 4 accent",
+      "gain": [
+        0,
+        0.3,
+        0.55,
+        0.8,
+        1
+      ],
+      "defaultBrush": 3
+    },
+    "patternEncoding": "16-char string per track, '0'=off, '1'..'4'=velocity; step index 0-based",
+    "perTrackTweaks": {
+      "tune": {
+        "range": [
+          0,
+          100
+        ],
+        "default": 50,
+        "mapping": "pitch multiplier = 2^(((v-50)/50*6)/12), i.e. +/-6 semitones"
+      },
+      "decay": {
+        "range": [
+          0,
+          100
+        ],
+        "default": 50,
+        "mapping": "decay multiplier = 0.4 + v/100*1.2 (0.4x..1.6x)"
+      }
+    },
+    "snareAlternate": {
+      "toggle": "clap",
+      "default": "snare",
+      "note": "Snare track can switch to a clap voice and renames to Clap"
+    },
+    "mute": true,
+    "voices": {
+      "kick": {
+        "type": "oscillator",
+        "wave": "sine",
+        "pitchEnvHz": [
+          160,
+          45
+        ],
+        "pitchEnvSeconds": 0.12,
+        "pitchScaledBy": "tune",
+        "lengthSeconds": "0.4*decay",
+        "ampEnv": "exp to 0.001 over length",
+        "gain": "velocityGain"
+      },
+      "snare": {
+        "type": "noise+tone",
+        "noise": {
+          "filter": "highpass",
+          "cutoffHz": "1500*tune",
+          "gain": "0.7*level",
+          "lengthSeconds": "0.2*decay"
+        },
+        "tone": {
+          "wave": "triangle",
+          "pitchHz": [
+            "200*tune",
+            "120*tune"
+          ],
+          "pitchSeconds": 0.08,
+          "gain": "0.5*level",
+          "lengthSeconds": "0.12*decay"
+        }
+      },
+      "clap": {
+        "type": "noise",
+        "filter": {
+          "type": "bandpass",
+          "hz": "1300*tune",
+          "q": 1.2
+        },
+        "bursts": 3,
+        "burstSpacingSeconds": 0.011,
+        "burstGain": "0.9*level decaying to 0.12*level over 0.009s",
+        "tail": {
+          "startsAtSeconds": 0.033,
+          "gain": "level",
+          "lengthSeconds": "0.17*decay"
+        }
+      },
+      "closedHat": {
+        "type": "noise",
+        "filter": {
+          "type": "highpass",
+          "hz": "7000*tune"
+        },
+        "gain": "0.3*level",
+        "lengthSeconds": "0.05*decay",
+        "behavior": "chokes any ringing open hat (10ms fade)"
+      },
+      "openHat": {
+        "type": "noise",
+        "filter": {
+          "type": "highpass",
+          "hz": "7000*tune"
+        },
+        "gain": "0.35*level",
+        "lengthSeconds": "0.35*decay"
+      }
+    },
+    "noiseSource": "one second of white noise, looped",
+    "bus": {
+      "order": [
+        "voice",
+        "drumFilter",
+        "master"
+      ],
+      "sends": [
+        "reverb"
+      ],
+      "drumFilter": {
+        "types": [
+          "lowpass",
+          "highpass",
+          "bandpass"
+        ],
+        "default": {
+          "type": "lowpass",
+          "cutoff": 100,
+          "resonance": 10
+        },
+        "cutoffHz": "20 * 1000^(v/100)  (20Hz-20kHz log)",
+        "q": "0.7 + v/100*12"
+      }
+    }
+  },
+  "bass": {
+    "voice": "TB-303 style monophonic",
+    "steps": 16,
+    "maxSemitone": 24,
+    "rootHz": 65.41,
+    "rootNote": "C2",
+    "stepModel": {
+      "on": "bool",
+      "note": "semitones above C2, 0-24",
+      "accent": "bool",
+      "glide": "bool"
+    },
+    "patternEncoding": "16 space-separated tokens: '-' rest, else <semitones>[a][g]; a=accent, g=glide",
+    "params": {
+      "defaults": {
+        "tune": 50,
+        "cutoff": 40,
+        "resonance": 60,
+        "decay": 40,
+        "accent": 60,
+        "glide": 40,
+        "speed": 0
+      },
+      "range": [
+        0,
+        100
+      ],
+      "tune": {
+        "snapStops": [
+          0,
+          16,
+          34,
+          50,
+          66,
+          84,
+          100
+        ],
+        "centreStop": 50,
+        "meaning": "each stop transposes whole line 1 semitone; centre = original key (7 stops, -3..+3)"
+      },
+      "speed": {
+        "snapStops": [
+          0,
+          33,
+          67,
+          100
+        ],
+        "stepLengthIn16ths": [
+          1,
+          2,
+          4,
+          16
+        ],
+        "labels": [
+          "1/16",
+          "1/8",
+          "1/4",
+          "1"
+        ]
+      }
+    },
+    "noteNames": "C,C#,D,D#,E,F,F#,G,G#,A,A#,B with octave = 2 + floor(semitone/12)",
+    "frequency": "rootHz * 2^((semitone + tuneShift)/12)",
+    "noteTrigger": {
+      "durationRule": "legato (next step is glide and on) ? stepDuration*1.02 : stepDuration*0.6",
+      "slideRule": "glide on current step AND previous step on => slide from previous freq"
+    },
+    "synth": {
+      "oscillator": "sawtooth",
+      "filter": "two cascaded resonant lowpass biquads (24 dB/oct ladder)",
+      "baseCutoffHz": "60 * 100^(cutoff/100)",
+      "q": "0.7 + resonance/100*9 per stage",
+      "decaySeconds": "(0.04 + decay/100*0.5) * (accent ? 0.6 : 1)",
+      "releaseSeconds": "legato ? 0.03 : (0.02 + decay/100*0.3*(accent?0.6:1))",
+      "envMod": "2.5 + (accent ? accent/100*5 : 0)",
+      "peakHz": "min(baseCutoff*(1 + (slideFrom ? envMod*0.35 : envMod)), 12000)",
+      "filterEnv": "exp from peak to max(baseCutoff,40) over decaySeconds",
+      "level": "0.28 * (accent ? 1 + accent/100*0.9 : 1)",
+      "glideSeconds": "0.02 + glide/100*0.15",
+      "glidePitch": "exponential ramp from slideFrom",
+      "ampEnv": "attack 4ms linear, hold to duration, exp release"
+    },
+    "genres": [
+      {
+        "id": "free",
+        "label": "Free play",
+        "pattern": "- - - - - - - - - - - - - - - -"
+      },
+      {
+        "id": "acid",
+        "label": "Acid",
+        "pattern": "0 0 12a 0 3g 3 - 7a 0 12 0a - 15g 12 7 5"
+      },
+      {
+        "id": "house",
+        "label": "House",
+        "pattern": "- - 0 - - - 0a - - - 0 - - - 7 -"
+      },
+      {
+        "id": "techno",
+        "label": "Techno",
+        "pattern": "0 0 0a 0 0 0 12 0 0 0a 0 0 0 0 3 0"
+      },
+      {
+        "id": "electro",
+        "label": "Electro",
+        "pattern": "0a - - 0 - - 7 - 0 - - 5 - - 7g 3"
+      },
+      {
+        "id": "dnb",
+        "label": "Drum & Bass",
+        "pattern": "0a - - - - - 0 - 3 - - - - - 5g 0"
+      }
+    ],
+    "defaultGenre": "acid"
+  },
+  "fx": {
+    "reverb": {
+      "on": "drums only (post drum filter send)",
+      "type": "convolution with generated noise IR",
+      "ir": "stereo white noise * (1 - t/len)^2.5, length = 0.4 + size/100*2.6 seconds, regenerated when size changes",
+      "params": {
+        "reverbSize": {
+          "default": 40
+        },
+        "reverbMix": {
+          "default": 0,
+          "mapping": "send gain = mix/100*0.6"
+        },
+        "reverbLevel": {
+          "default": 67,
+          "mapping": "return gain = level/100*1.5"
+        }
+      }
+    },
+    "delay": {
+      "on": "bass only",
+      "syncedToTempo": true,
+      "maxDelaySeconds": 2,
+      "tone": "lowpass 3500Hz in feedback path (repeats get darker)",
+      "params": {
+        "delayTime": {
+          "default": 67,
+          "snapStops": [
+            0,
+            33,
+            67,
+            100
+          ],
+          "stepsIn16ths": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "labels": [
+            "1/16",
+            "1/8",
+            "dotted 1/8",
+            "1/4"
+          ]
+        },
+        "delayFeedback": {
+          "default": 35,
+          "mapping": "gain = fb/100*0.8 (capped, cannot run away)"
+        },
+        "delayMix": {
+          "default": 0,
+          "mapping": "send = mix/100*0.8"
+        },
+        "delayLevel": {
+          "default": 67,
+          "mapping": "return = level/100*1.5"
+        }
+      }
+    },
+    "master": {
+      "gain": 0.7
+    },
+    "startsOff": true
+  },
+  "genres": {
+    "drums": [
+      {
+        "id": "free",
+        "label": "Free play",
+        "bpm": 110,
+        "pattern": {
+          "kick": "0000000000000000",
+          "snare": "0000000000000000",
+          "openHat": "0000000000000000",
+          "closedHat": "0000000000000000"
+        },
+        "theme": null,
+        "coach": null,
+        "randomRules": null
+      },
+      {
+        "id": "house",
+        "label": "House",
+        "bpm": 124,
+        "pattern": {
+          "kick": "4000400040004000",
+          "snare": "0000400000004000",
+          "openHat": "0030003000300030",
+          "closedHat": "0202020202020202"
+        },
+        "theme": {
+          "band": "#b45309",
+          "tint": "#fdf0cf",
+          "headerInk": "#ffffff",
+          "icon": "house"
+        },
+        "coach": {
+          "title": "House",
+          "overview": "Born in Chicago in the early 1980s, house is made for dancing: steady, warm and hypnotic.",
+          "tempo": "Typical tempo: 120 to 130 BPM",
+          "points": [
+            "Four-on-the-floor: the kick lands on every beat (steps 1, 5, 9 and 13).",
+            "The clap or snare sits on beats 2 and 4 (steps 5 and 13).",
+            "Open hi-hats on the off-beats (steps 3, 7, 11 and 15) give the signature bounce.",
+            "Soft closed hats on the 16ths add groove."
+          ]
+        },
+        "randomRules": {
+          "kick": {
+            "lock": [
+              0,
+              4,
+              8,
+              12
+            ],
+            "add": [],
+            "vel": [
+              3,
+              4
+            ]
+          },
+          "snare": {
+            "lock": [
+              4,
+              12
+            ],
+            "add": [],
+            "vel": [
+              3,
+              4
+            ]
+          },
+          "openHat": {
+            "lock": [],
+            "add": [
+              [
+                2,
+                0.75
+              ],
+              [
+                6,
+                0.75
+              ],
+              [
+                10,
+                0.75
+              ],
+              [
+                14,
+                0.75
+              ]
+            ],
+            "vel": [
+              2,
+              3
+            ]
+          },
+          "closedHat": {
+            "lock": [],
+            "add": [
+              [
+                1,
+                0.6
+              ],
+              [
+                3,
+                0.6
+              ],
+              [
+                5,
+                0.6
+              ],
+              [
+                7,
+                0.6
+              ],
+              [
+                9,
+                0.6
+              ],
+              [
+                11,
+                0.6
+              ],
+              [
+                13,
+                0.6
+              ],
+              [
+                15,
+                0.6
+              ]
+            ],
+            "vel": [
+              1,
+              2
+            ]
+          }
+        }
+      },
+      {
+        "id": "techno",
+        "label": "Techno",
+        "bpm": 130,
+        "pattern": {
+          "kick": "4000400040004000",
+          "snare": "0000300000003000",
+          "openHat": "0020002000200020",
+          "closedHat": "3101310131013101"
+        },
+        "theme": {
+          "band": "#1d4e89",
+          "tint": "#dbe7f5",
+          "headerInk": "#ffffff",
+          "icon": "cog"
+        },
+        "coach": {
+          "title": "Techno",
+          "overview": "Created in Detroit in the mid 1980s, techno is harder and more mechanical than house, built to drive on relentlessly.",
+          "tempo": "Typical tempo: 125 to 140 BPM",
+          "points": [
+            "The kick is a constant four-on-the-floor pulse.",
+            "Claps are sparse, usually only on steps 5 and 13.",
+            "Hi-hats run in driving 16ths. The accents come from velocity, not extra notes.",
+            "Techno changes through small variations and filter movement, not busy patterns."
+          ]
+        },
+        "randomRules": {
+          "kick": {
+            "lock": [
+              0,
+              4,
+              8,
+              12
+            ],
+            "add": [],
+            "vel": [
+              4
+            ]
+          },
+          "snare": {
+            "lock": [],
+            "add": [
+              [
+                4,
+                0.8
+              ],
+              [
+                12,
+                0.8
+              ]
+            ],
+            "vel": [
+              2,
+              3
+            ]
+          },
+          "openHat": {
+            "lock": [],
+            "add": [
+              [
+                2,
+                0.6
+              ],
+              [
+                6,
+                0.6
+              ],
+              [
+                10,
+                0.6
+              ],
+              [
+                14,
+                0.6
+              ]
+            ],
+            "vel": [
+              1,
+              2,
+              3
+            ]
+          },
+          "closedHat": {
+            "lock": [],
+            "add": [
+              [
+                0,
+                0.7
+              ],
+              [
+                1,
+                0.7
+              ],
+              [
+                2,
+                0.7
+              ],
+              [
+                3,
+                0.7
+              ],
+              [
+                4,
+                0.7
+              ],
+              [
+                5,
+                0.7
+              ],
+              [
+                6,
+                0.7
+              ],
+              [
+                7,
+                0.7
+              ],
+              [
+                8,
+                0.7
+              ],
+              [
+                9,
+                0.7
+              ],
+              [
+                10,
+                0.7
+              ],
+              [
+                11,
+                0.7
+              ],
+              [
+                12,
+                0.7
+              ],
+              [
+                13,
+                0.7
+              ],
+              [
+                14,
+                0.7
+              ],
+              [
+                15,
+                0.7
+              ]
+            ],
+            "vel": [
+              1,
+              2,
+              3,
+              4
+            ]
+          }
+        }
+      },
+      {
+        "id": "dnb",
+        "label": "Drum & Bass",
+        "bpm": 174,
+        "pattern": {
+          "kick": "4000000000400000",
+          "snare": "0000400000004000",
+          "openHat": "0000000000000030",
+          "closedHat": "2020202020202020"
+        },
+        "theme": {
+          "band": "#15803d",
+          "tint": "#dcf3e3",
+          "headerInk": "#ffffff",
+          "icon": "double-chevron"
+        },
+        "coach": {
+          "title": "Drum & Bass",
+          "overview": "A fast, heavy style that grew out of the UK jungle scene in the early 1990s.",
+          "tempo": "Typical tempo: 160 to 180 BPM",
+          "points": [
+            "The snare lands on steps 5 and 13. At this speed the kick and snare pair feels half as fast, which gives energy and weight together.",
+            "A syncopated second kick (step 11) is the classic two-step feel.",
+            "Hi-hats keep a steady, fast 8th-note flow."
+          ]
+        },
+        "randomRules": {
+          "kick": {
+            "lock": [
+              0
+            ],
+            "add": [
+              [
+                10,
+                0.8
+              ],
+              [
+                7,
+                0.25
+              ],
+              [
+                13,
+                0.2
+              ]
+            ],
+            "vel": [
+              3,
+              4
+            ]
+          },
+          "snare": {
+            "lock": [
+              4,
+              12
+            ],
+            "add": [
+              [
+                7,
+                0.2
+              ],
+              [
+                14,
+                0.25
+              ]
+            ],
+            "vel": [
+              1,
+              2
+            ]
+          },
+          "openHat": {
+            "lock": [],
+            "add": [
+              [
+                14,
+                0.4
+              ],
+              [
+                6,
+                0.15
+              ]
+            ],
+            "vel": [
+              2,
+              3
+            ]
+          },
+          "closedHat": {
+            "lock": [],
+            "add": [
+              [
+                0,
+                0.85
+              ],
+              [
+                2,
+                0.85
+              ],
+              [
+                4,
+                0.85
+              ],
+              [
+                6,
+                0.85
+              ],
+              [
+                8,
+                0.85
+              ],
+              [
+                10,
+                0.85
+              ],
+              [
+                12,
+                0.85
+              ],
+              [
+                14,
+                0.85
+              ],
+              [
+                1,
+                0.15
+              ],
+              [
+                3,
+                0.15
+              ],
+              [
+                5,
+                0.15
+              ],
+              [
+                7,
+                0.15
+              ],
+              [
+                9,
+                0.15
+              ],
+              [
+                11,
+                0.15
+              ],
+              [
+                13,
+                0.15
+              ],
+              [
+                15,
+                0.15
+              ]
+            ],
+            "vel": [
+              2,
+              3
+            ]
+          }
+        }
+      },
+      {
+        "id": "acid",
+        "label": "Acid",
+        "bpm": 126,
+        "pattern": {
+          "kick": "4000400040004000",
+          "snare": "0000300000003000",
+          "openHat": "0020002000200020",
+          "closedHat": "0201020102010201"
+        },
+        "theme": {
+          "band": "#facc15",
+          "tint": "#fdf6c4",
+          "headerInk": "#1a1816",
+          "icon": "smiley"
+        },
+        "coach": {
+          "title": "Acid",
+          "overview": "Acid house came from Chicago in the late 1980s and is defined by the squelching Roland TB-303 bassline.",
+          "tempo": "Typical tempo: 120 to 135 BPM",
+          "points": [
+            "The drums stay simple: four-on-the-floor kick and claps on steps 5 and 13.",
+            "That simplicity leaves space for the bassline, which is the star. Try the Bass tab."
+          ]
+        },
+        "randomRules": {
+          "kick": {
+            "lock": [
+              0,
+              4,
+              8,
+              12
+            ],
+            "add": [],
+            "vel": [
+              4
+            ]
+          },
+          "snare": {
+            "lock": [],
+            "add": [
+              [
+                4,
+                0.85
+              ],
+              [
+                12,
+                0.85
+              ]
+            ],
+            "vel": [
+              2,
+              3
+            ]
+          },
+          "openHat": {
+            "lock": [],
+            "add": [
+              [
+                2,
+                0.7
+              ],
+              [
+                6,
+                0.7
+              ],
+              [
+                10,
+                0.7
+              ],
+              [
+                14,
+                0.7
+              ]
+            ],
+            "vel": [
+              2,
+              3
+            ]
+          },
+          "closedHat": {
+            "lock": [],
+            "add": [
+              [
+                1,
+                0.5
+              ],
+              [
+                3,
+                0.5
+              ],
+              [
+                5,
+                0.5
+              ],
+              [
+                7,
+                0.5
+              ],
+              [
+                9,
+                0.5
+              ],
+              [
+                11,
+                0.5
+              ],
+              [
+                13,
+                0.5
+              ],
+              [
+                15,
+                0.5
+              ]
+            ],
+            "vel": [
+              1,
+              2
+            ]
+          }
+        }
+      },
+      {
+        "id": "electro",
+        "label": "Electro",
+        "bpm": 128,
+        "pattern": {
+          "kick": "4001000000300010",
+          "snare": "0000400000004000",
+          "openHat": "0000000000000030",
+          "closedHat": "0202020202020202"
+        },
+        "theme": {
+          "band": "#a21caf",
+          "tint": "#f6e1f8",
+          "headerInk": "#ffffff",
+          "icon": "robot"
+        },
+        "coach": {
+          "title": "Electro",
+          "overview": "Electro emerged in the early 1980s from funk and electronic pop. It sounds robotic yet funky.",
+          "tempo": "Typical tempo: 110 to 135 BPM",
+          "points": [
+            "The kick is syncopated, not on every beat: it hits steps 1, 4, 11 and 15.",
+            "Claps on steps 5 and 13 hold the pattern together.",
+            "Crisp, even hi-hats keep a machine-like feel."
+          ]
+        },
+        "randomRules": {
+          "kick": {
+            "lock": [
+              0
+            ],
+            "add": [
+              [
+                3,
+                0.6
+              ],
+              [
+                10,
+                0.7
+              ],
+              [
+                14,
+                0.5
+              ],
+              [
+                6,
+                0.3
+              ],
+              [
+                7,
+                0.3
+              ]
+            ],
+            "vel": [
+              2,
+              3,
+              4
+            ]
+          },
+          "snare": {
+            "lock": [
+              4,
+              12
+            ],
+            "add": [],
+            "vel": [
+              3,
+              4
+            ]
+          },
+          "openHat": {
+            "lock": [],
+            "add": [
+              [
+                14,
+                0.6
+              ],
+              [
+                6,
+                0.2
+              ]
+            ],
+            "vel": [
+              2,
+              3
+            ]
+          },
+          "closedHat": {
+            "lock": [],
+            "add": [
+              [
+                1,
+                0.6
+              ],
+              [
+                3,
+                0.6
+              ],
+              [
+                5,
+                0.6
+              ],
+              [
+                7,
+                0.6
+              ],
+              [
+                9,
+                0.6
+              ],
+              [
+                11,
+                0.6
+              ],
+              [
+                13,
+                0.6
+              ],
+              [
+                15,
+                0.6
+              ]
+            ],
+            "vel": [
+              1,
+              2
+            ]
+          }
+        }
+      },
+      {
+        "id": "breakbeat",
+        "label": "Breakbeat",
+        "bpm": 135,
+        "pattern": {
+          "kick": "4020000000400000",
+          "snare": "0000400101004020",
+          "openHat": "0000000000000020",
+          "closedHat": "2020202020202020"
+        },
+        "theme": {
+          "band": "#c2410c",
+          "tint": "#fde6d8",
+          "headerInk": "#ffffff",
+          "icon": "vinyl-with-crack"
+        },
+        "coach": {
+          "title": "Breakbeat",
+          "overview": "Breakbeat patterns are modelled on sampled funk drum breaks, such as the famous Amen break, and sound loose and human.",
+          "tempo": "Typical tempo: 130 to 140 BPM",
+          "points": [
+            "The kick is syncopated (steps 1, 3 and 11) instead of steady.",
+            "Snares land on steps 5 and 13, with quiet ghost notes in between (steps 8, 10 and 15).",
+            "Ghost notes are played at low velocity. Use velocity 1 or 2 for them."
+          ]
+        },
+        "randomRules": {
+          "kick": {
+            "lock": [
+              0
+            ],
+            "add": [
+              [
+                2,
+                0.7
+              ],
+              [
+                10,
+                0.8
+              ],
+              [
+                7,
+                0.3
+              ],
+              [
+                13,
+                0.3
+              ]
+            ],
+            "vel": [
+              3,
+              4
+            ]
+          },
+          "snare": {
+            "lock": [
+              4,
+              12
+            ],
+            "add": [
+              [
+                7,
+                0.5
+              ],
+              [
+                9,
+                0.5
+              ],
+              [
+                14,
+                0.5
+              ],
+              [
+                1,
+                0.15
+              ],
+              [
+                15,
+                0.3
+              ]
+            ],
+            "vel": [
+              1,
+              2
+            ]
+          },
+          "openHat": {
+            "lock": [],
+            "add": [
+              [
+                14,
+                0.4
+              ]
+            ],
+            "vel": [
+              2
+            ]
+          },
+          "closedHat": {
+            "lock": [],
+            "add": [
+              [
+                0,
+                0.8
+              ],
+              [
+                2,
+                0.8
+              ],
+              [
+                4,
+                0.8
+              ],
+              [
+                6,
+                0.8
+              ],
+              [
+                8,
+                0.8
+              ],
+              [
+                10,
+                0.8
+              ],
+              [
+                12,
+                0.8
+              ],
+              [
+                14,
+                0.8
+              ]
+            ],
+            "vel": [
+              2,
+              3
+            ]
+          }
+        }
+      },
+      {
+        "id": "trap",
+        "label": "Trap",
+        "bpm": 140,
+        "pattern": {
+          "kick": "4000000300400000",
+          "snare": "0000000040000000",
+          "openHat": "0000000000000002",
+          "closedHat": "3030303030303131"
+        },
+        "theme": {
+          "band": "#5b21b6",
+          "tint": "#e7defa",
+          "headerInk": "#ffffff",
+          "icon": "hi-hat-stand"
+        },
+        "coach": {
+          "title": "Trap",
+          "overview": "Trap came out of the southern United States in the 2000s. It has a slow, heavy feel with very fast hi-hats.",
+          "tempo": "Typical tempo: 130 to 170 BPM, often felt at half speed",
+          "points": [
+            "Half-time snare: a single snare on step 9 makes the groove feel slow and heavy.",
+            "The kick is sparse and heavy, with plenty of space.",
+            "Hi-hat rolls (a run of quick hits at the end of the bar) are a trademark. Vary the velocity for energy."
+          ]
+        },
+        "randomRules": {
+          "kick": {
+            "lock": [
+              0
+            ],
+            "add": [
+              [
+                7,
+                0.5
+              ],
+              [
+                10,
+                0.7
+              ],
+              [
+                3,
+                0.2
+              ],
+              [
+                13,
+                0.2
+              ]
+            ],
+            "vel": [
+              3,
+              4
+            ]
+          },
+          "snare": {
+            "lock": [
+              8
+            ],
+            "add": [],
+            "vel": [
+              4
+            ]
+          },
+          "openHat": {
+            "lock": [],
+            "add": [
+              [
+                15,
+                0.3
+              ],
+              [
+                7,
+                0.2
+              ]
+            ],
+            "vel": [
+              2
+            ]
+          },
+          "closedHat": {
+            "lock": [],
+            "add": [
+              [
+                0,
+                0.85
+              ],
+              [
+                2,
+                0.85
+              ],
+              [
+                4,
+                0.85
+              ],
+              [
+                6,
+                0.85
+              ],
+              [
+                8,
+                0.85
+              ],
+              [
+                10,
+                0.85
+              ],
+              [
+                1,
+                0.15
+              ],
+              [
+                3,
+                0.15
+              ],
+              [
+                5,
+                0.15
+              ],
+              [
+                7,
+                0.15
+              ],
+              [
+                9,
+                0.15
+              ],
+              [
+                12,
+                0.9
+              ],
+              [
+                13,
+                0.9
+              ],
+              [
+                14,
+                0.9
+              ],
+              [
+                15,
+                0.9
+              ]
+            ],
+            "vel": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      },
+      {
+        "id": "garage",
+        "label": "UK Garage",
+        "bpm": 130,
+        "pattern": {
+          "kick": "4000000000300000",
+          "snare": "0000400000004000",
+          "openHat": "0000002000000020",
+          "closedHat": "2020202020202020"
+        },
+        "theme": {
+          "band": "#0f766e",
+          "tint": "#d5f0ed",
+          "headerInk": "#ffffff",
+          "icon": "garage-door"
+        },
+        "coach": {
+          "title": "UK Garage",
+          "overview": "UK garage, or 2-step, was born in London in the late 1990s. It is skippy, swung and soulful.",
+          "tempo": "Typical tempo: 128 to 134 BPM",
+          "points": [
+            "2-step means the kick skips beats: it plays on step 1 and step 11, not on every beat.",
+            "Snares on steps 5 and 13 anchor the groove.",
+            "Real garage uses swing for its shuffle. This machine plays straight 16ths for now."
+          ]
+        },
+        "randomRules": {
+          "kick": {
+            "lock": [
+              0
+            ],
+            "add": [
+              [
+                10,
+                0.9
+              ],
+              [
+                7,
+                0.2
+              ],
+              [
+                13,
+                0.2
+              ]
+            ],
+            "vel": [
+              3,
+              4
+            ]
+          },
+          "snare": {
+            "lock": [
+              4,
+              12
+            ],
+            "add": [
+              [
+                9,
+                0.15
+              ]
+            ],
+            "vel": [
+              1,
+              2
+            ]
+          },
+          "openHat": {
+            "lock": [],
+            "add": [
+              [
+                6,
+                0.7
+              ],
+              [
+                14,
+                0.7
+              ]
+            ],
+            "vel": [
+              2
+            ]
+          },
+          "closedHat": {
+            "lock": [],
+            "add": [
+              [
+                0,
+                0.85
+              ],
+              [
+                2,
+                0.85
+              ],
+              [
+                4,
+                0.85
+              ],
+              [
+                6,
+                0.85
+              ],
+              [
+                8,
+                0.85
+              ],
+              [
+                10,
+                0.85
+              ],
+              [
+                12,
+                0.85
+              ],
+              [
+                14,
+                0.85
+              ],
+              [
+                1,
+                0.2
+              ],
+              [
+                3,
+                0.2
+              ],
+              [
+                5,
+                0.2
+              ],
+              [
+                7,
+                0.2
+              ],
+              [
+                9,
+                0.2
+              ],
+              [
+                11,
+                0.2
+              ],
+              [
+                13,
+                0.2
+              ],
+              [
+                15,
+                0.2
+              ]
+            ],
+            "vel": [
+              2,
+              3
+            ]
+          }
+        }
+      }
+    ],
+    "bass": [
+      {
+        "id": "free",
+        "coach": null,
+        "randomRules": null
+      },
+      {
+        "id": "acid",
+        "coach": {
+          "title": "Acid bass",
+          "overview": "Acid is the squelchy, resonant sound of the Roland TB-303, discovered by Chicago producers in the late 1980s.",
+          "tempo": "Typical tempo: 120 to 135 BPM",
+          "points": [
+            "A repeating 16-step line that jumps between low notes and notes an octave higher.",
+            "Accents make some notes louder and brighter than the rest.",
+            "Glide slides between notes. This is the signature \"wow\".",
+            "Raise Resonance and sweep Cutoff while it plays. The filter movement is the sound."
+          ]
+        },
+        "randomRules": {
+          "play": [
+            1,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8,
+            0.8
+          ],
+          "notes": [
+            0,
+            0,
+            0,
+            0,
+            12,
+            12,
+            3,
+            7,
+            10,
+            15
+          ],
+          "accent": 0.3,
+          "glide": 0.25,
+          "root": true
+        }
+      },
+      {
+        "id": "house",
+        "coach": {
+          "title": "House bass",
+          "overview": "House bass is simple and groovy, supporting the four-on-the-floor kick.",
+          "tempo": "Typical tempo: 120 to 130 BPM",
+          "points": [
+            "It plays on the off-beats (steps 3, 7, 11 and 15), between the kicks, so both can be heard.",
+            "Few notes: mostly the root note, with the occasional fifth (7 semitones up).",
+            "Short, round notes work best: lower the Cutoff and keep Decay moderate."
+          ]
+        },
+        "randomRules": {
+          "play": [
+            0.08,
+            0.08,
+            0.85,
+            0.08,
+            0.08,
+            0.08,
+            0.85,
+            0.08,
+            0.08,
+            0.08,
+            0.85,
+            0.08,
+            0.08,
+            0.08,
+            0.85,
+            0.08
+          ],
+          "notes": [
+            0,
+            0,
+            0,
+            7,
+            12
+          ],
+          "accent": 0.2,
+          "glide": 0,
+          "root": false
+        }
+      },
+      {
+        "id": "techno",
+        "coach": {
+          "title": "Techno bass",
+          "overview": "Techno bass is a rolling, hypnotic pulse.",
+          "tempo": "Typical tempo: 125 to 140 BPM",
+          "points": [
+            "Steady 16th notes, mostly repeating the same low root note.",
+            "A few accents and higher notes (steps 7 and 15) add movement without a melody.",
+            "Techno evolves through sound, not notes. Slowly sweep the Cutoff as the loop plays."
+          ]
+        },
+        "randomRules": {
+          "play": [
+            1,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85
+          ],
+          "notes": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            12,
+            3,
+            7
+          ],
+          "accent": 0.25,
+          "glide": 0,
+          "root": true
+        }
+      },
+      {
+        "id": "electro",
+        "coach": {
+          "title": "Electro bass",
+          "overview": "Electro bass is syncopated and funky, with a robotic, melodic edge.",
+          "tempo": "Typical tempo: 110 to 135 BPM",
+          "points": [
+            "Notes fall off the regular beat, skipping around it and answering the syncopated kick.",
+            "It leans on the fifth (7 semitones up) and the minor third (3 semitones up) for a robotic melody.",
+            "A slide near the end of the bar (step 15) leads back to the start."
+          ]
+        },
+        "randomRules": {
+          "play": [
+            1,
+            0.2,
+            0.2,
+            0.7,
+            0.2,
+            0.3,
+            0.5,
+            0.4,
+            0.8,
+            0.2,
+            0.3,
+            0.7,
+            0.2,
+            0.4,
+            0.6,
+            0.5
+          ],
+          "notes": [
+            0,
+            0,
+            0,
+            7,
+            7,
+            3,
+            5,
+            10,
+            12
+          ],
+          "accent": 0.3,
+          "glide": 0.2,
+          "root": true
+        }
+      },
+      {
+        "id": "dnb",
+        "coach": {
+          "title": "Drum & Bass bass",
+          "overview": "Drum and bass uses a deep sub bass that rolls underneath fast breakbeats.",
+          "tempo": "Typical tempo: 160 to 180 BPM",
+          "points": [
+            "Sparse, long, low notes leave room for the busy drums.",
+            "A low Cutoff and a longer Decay give a heavy, rounded sub.",
+            "A slide near the end of the pattern (step 15) adds movement back to the start."
+          ]
+        },
+        "randomRules": {
+          "play": [
+            1,
+            0.1,
+            0.1,
+            0.1,
+            0.1,
+            0.1,
+            0.5,
+            0.1,
+            0.7,
+            0.1,
+            0.2,
+            0.1,
+            0.1,
+            0.1,
+            0.5,
+            0.4
+          ],
+          "notes": [
+            0,
+            0,
+            0,
+            3,
+            5,
+            7
+          ],
+          "accent": 0.25,
+          "glide": 0.3,
+          "root": true
+        }
+      }
+    ],
+    "defaultDrumGenre": "house",
+    "randomize": {
+      "description": "Genre-aware. Drums: lock = steps that always play (velocity may drift +/-1 with p=0.25), add = [step, probability] with velocity picked from vel. Bass: play[16] per-step probability, notes pool (repeats weight), accent/glide probability, root forces step 1, glide only if previous step on, guarantee at least one note. Disabled for Free play."
+    }
+  },
+  "teachMode": {
+    "name": "Teach me",
+    "startsInGenre": "free",
+    "tab": "drums",
+    "goal": "Build a basic house beat one drum at a time",
+    "lessons": [
+      {
+        "id": "kick",
+        "track": "kick",
+        "targetSteps": [
+          0,
+          4,
+          8,
+          12
+        ],
+        "title": "Add a kick drum",
+        "instruction": "The kick is the heartbeat of house music. Add one on every beat of the bar.",
+        "hint": "A bar has 16 steps and 4 beats. A beat lands every 4 steps, starting at step 1.",
+        "done": "Four-on-the-floor! A kick on every beat is the foundation of house."
+      },
+      {
+        "id": "snare",
+        "track": "snare",
+        "targetSteps": [
+          4,
+          12
+        ],
+        "title": "Add a snare",
+        "instruction": "The snare adds the backbeat. Place it on beats 2 and 4.",
+        "hint": "Beat 2 is step 5 and beat 4 is step 13, the same steps as the second and fourth kicks.",
+        "done": "The backbeat locks in. Kick and snare together give the groove its shape."
+      },
+      {
+        "id": "openHat",
+        "track": "openHat",
+        "targetSteps": [
+          2,
+          6,
+          10,
+          14
+        ],
+        "title": "Add an open hi-hat",
+        "instruction": "The open hi-hat gives house its bounce. Place it on the off-beats, halfway between the kicks.",
+        "hint": "The off-beats sit between the kicks: step 3, then every 4 steps after that.",
+        "done": "That is the signature house bounce."
+      },
+      {
+        "id": "closedHat",
+        "track": "closedHat",
+        "targetSteps": [
+          1,
+          3,
+          5,
+          7,
+          9,
+          11,
+          13,
+          15
+        ],
+        "title": "Add a closed hi-hat",
+        "instruction": "Closed hi-hats fill in the gaps and keep the groove moving. Add one on every even step.",
+        "hint": "Use every even-numbered step: 2, 4, 6, and so on up to 16.",
+        "done": "Every drum is in place. You built a house beat!"
+      }
+    ],
+    "completion": "every target step has velocity>0 and no extra steps on that track",
+    "help": {
+      "ghostNotes": "dimmed targets appear when user taps Show hints or after 3 wrong placements on the lesson track",
+      "skip": "fills the lesson track for the user and advances"
+    }
+  },
+  "coach": {
+    "default": "on",
+    "tooltips": {
+      "play": {
+        "title": "Play / Stop",
+        "body": "Starts the loop for both drums and bass. You can keep editing while it plays and hear changes straight away."
+      },
+      "clear": {
+        "title": "Clear",
+        "body": "Empties the pattern on the current tab so you can start from scratch."
+      },
+      "clapToggle": {
+        "title": "Clap",
+        "body": "Switches this lane between a snare and a clap. The pattern stays the same, only the sound changes."
+      },
+      "reverbSize": {
+        "title": "Reverb size",
+        "body": "How long the reverb tail lasts on the drums. Small sounds like a room, large sounds like a hall."
+      },
+      "reverbMix": {
+        "title": "Reverb mix",
+        "body": "How much reverb you hear on the drums. Zero is completely dry. A little adds space and a lot makes the drums wash out."
+      },
+      "reverbLevel": {
+        "title": "Reverb level",
+        "body": "The overall volume of the reverb. Mix decides how much reverb blends in, and Level makes what you hear louder or quieter."
+      },
+      "delayLevel": {
+        "title": "Delay level",
+        "body": "The overall volume of the delay echoes. Mix decides how much echo blends in, and Level makes what you hear louder or quieter."
+      },
+      "delayTime": {
+        "title": "Delay time",
+        "body": "The gap between echoes on the bass, locked to the tempo. It clicks between a 16th, an 8th, a dotted 8th and a quarter note."
+      },
+      "delayFeedback": {
+        "title": "Delay feedback",
+        "body": "How many times the bass echoes repeat. Low gives one or two repeats, high gives a long trail that fades slowly."
+      },
+      "delayMix": {
+        "title": "Delay mix",
+        "body": "How much echo you hear on the bass. Zero is completely dry."
+      },
+      "teach": {
+        "title": "Teach me",
+        "body": "Starts a guided lesson. You begin with a blank pattern and build a house beat one drum at a time, with hints and ghost notes if you get stuck."
+      },
+      "random": {
+        "title": "Random",
+        "body": "Builds a fresh variation in the style of the selected genre. The hits that define the style stay in place and the rest changes. Press it as often as you like. Choose a genre first, since it is not available in Free play."
+      },
+      "genre": {
+        "title": "Genre",
+        "body": "Loads a starter pattern in the style you choose. Use it as a template, then change steps to make it your own."
+      },
+      "tempo": {
+        "title": "Tempo",
+        "body": "The speed in beats per minute (BPM). Styles sit at different tempos: house is around 124, techno around 130 and drum and bass around 174."
+      },
+      "velocity": {
+        "title": "Velocity",
+        "body": "How hard a hit is played. Pick 1 (soft) to 4 (hard) before adding steps. Mixing soft and hard hits makes a pattern groove instead of sounding robotic."
+      },
+      "mute": {
+        "title": "Mute",
+        "body": "Silences the drums or the bass so you can hear the other part on its own."
+      },
+      "step": {
+        "title": "Step",
+        "body": "Each button is a 16th note. Select one to add a hit at the chosen velocity, and select it again to remove it. Steps 1, 5, 9 and 13 are the four beats of the bar."
+      },
+      "tune": {
+        "title": "Tune",
+        "body": "Raises or lowers the pitch of this drum. Lower it for a deeper kick or snare, higher for a tighter, snappier sound."
+      },
+      "decay": {
+        "title": "Decay",
+        "body": "How long this drum rings out. Short is tight and punchy, long is open and boomy."
+      },
+      "filterType": {
+        "title": "Filter type",
+        "body": "Low-pass removes high frequencies for a darker, muffled sound. High-pass removes low frequencies for a thinner, brighter sound."
+      },
+      "cutoff": {
+        "title": "Cutoff",
+        "body": "The frequency where the filter starts cutting. It affects all the drums. On low-pass, turn it down to darken the sound. Sweeping it while the loop plays is a classic way to build tension."
+      },
+      "resonance": {
+        "title": "Resonance",
+        "body": "Boosts the sound right at the cutoff point for a whistling edge. Higher settings make filter sweeps more dramatic."
+      },
+      "pitch": {
+        "title": "Pitch",
+        "body": "The note this step plays, from C2 to C4. Use the arrows to move it up or down one semitone."
+      },
+      "gate": {
+        "title": "Gate",
+        "body": "Switches this step on, so it plays its note, or off, so it is a rest. Gaps between notes give a bassline its rhythm."
+      },
+      "accent": {
+        "title": "Accent",
+        "body": "Makes this note louder, brighter and snappier. Placing accents off the beat adds a funky push."
+      },
+      "glide": {
+        "title": "Glide",
+        "body": "Slides into this note from the previous step instead of starting fresh. It needs a note on the step before. This is the signature acid sound."
+      },
+      "bTune": {
+        "title": "Bass tune",
+        "body": "Changes the key of the whole bassline without changing the pattern. Turn it and listen to the pitch shift."
+      },
+      "bSpeed": {
+        "title": "Bass pattern speed",
+        "body": "Sets how long each bass step lasts, independent of the tempo. 1/16 is normal; 1/8, 1/4 and 1 stretch the pattern to half, quarter and one-sixteenth speed while the drums keep their pace."
+      },
+      "bCutoff": {
+        "title": "Bass cutoff",
+        "body": "Opens and closes the bass filter. Low is dark and rounded, high is bright and buzzy. This is the main control for the acid sound."
+      },
+      "bResonance": {
+        "title": "Bass resonance",
+        "body": "Emphasises the frequencies at the cutoff for the squelchy, vowel-like sound of a TB-303. Very high settings get harsh."
+      },
+      "bDecay": {
+        "title": "Bass decay",
+        "body": "How quickly the filter closes after each note, and how long the note rings. Short gives plucky notes, long gives smoother, sustained ones."
+      },
+      "bAccent": {
+        "title": "Accent amount",
+        "body": "How much extra punch accented steps get. Higher means accented notes jump out much more from the rest."
+      },
+      "bGlide": {
+        "title": "Glide time",
+        "body": "How long a slide takes. Short is a quick blip, long is a slow swoop. It only matters on steps that have Glide switched on."
+      }
+    },
+    "howto": {
+      "drums": [
+        "Pick a genre to load a starter pattern, or choose Free play to start from silence.",
+        "Choose a velocity (1 is soft, 4 is hard), then select steps in a row to add hits. Select a step again to remove it.",
+        "Press Play. The pattern loops every 16 steps, and you can keep editing while it plays.",
+        "Shape each drum with Tune and Decay, and use FX to filter the whole kit and add reverb.",
+        "Hover over or focus any control to learn what it does."
+      ],
+      "bass": [
+        "Pick a genre to load a starter bassline, or choose Clear to start from silence.",
+        "Switch on Gate for each step you want to play, then use the arrows to set its pitch.",
+        "Add Accent to make notes hit harder, and Glide to slide into a note from the previous one.",
+        "Press Play to hear the bass with the drums. Use Mute drums to hear the bass alone.",
+        "Turn Cutoff and Resonance while it plays to hear the classic acid sweep."
+      ]
+    }
+  },
+  "ui": {
+    "layout": {
+      "tabs": [
+        "Drums",
+        "Bass"
+      ],
+      "toggles": [
+        "Teach me",
+        "Coach on/off"
+      ],
+      "sections": [
+        "faceplate (model name AciDruid + tagline)",
+        "transport (play/stop, tempo, genre, random, clear, mute)",
+        "velocity brush picker (1-4)",
+        "step grid 16 columns with beat markers every 4",
+        "per-track Tune/Decay knobs",
+        "drum filter (type, cutoff, resonance)",
+        "reverb knobs",
+        "bass: 16-step pitch row + gate/accent/glide rows + knobs (tune, speed, cutoff, resonance, decay, accent, glide)",
+        "delay knobs",
+        "genre info chip (collapsible)",
+        "how-to (collapsible, open by default)",
+        "teach card"
+      ]
+    },
+    "grid": {
+      "columns": 16,
+      "tap": "toggle step at current velocity brush",
+      "playhead": "highlights current step during playback",
+      "beatMarkers": "every 4 steps"
+    },
+    "knob": {
+      "name": "aiux-rotary-knob",
+      "range": [
+        0,
+        100
+      ],
+      "sweepDegrees": [
+        -135,
+        135
+      ],
+      "dragRangePx": 180,
+      "gesture": "drag up/right increases",
+      "keyboard": "arrows step, page up/down 10%, home/end",
+      "reset": "double-tap to default",
+      "snap": "optional array of stops (clicks between values)",
+      "events": [
+        "input (live)",
+        "change (on release)"
+      ],
+      "showsValueAndCaption": true
+    },
+    "accessibility": [
+      "all controls labelled",
+      "toggle buttons use pressed state",
+      "tabs follow tab pattern with arrow keys",
+      "reduced-motion respected",
+      "AA contrast on genre bands",
+      "playhead not colour-only"
+    ]
+  },
+  "designTokens": {
+    "theme": {
+      "primaryColor": "#032D42",
+      "neutralColor": "#F8F7F4",
+      "radii": {
+        "selector": "0.75rem",
+        "field": "0.5rem",
+        "box": "1rem"
+      },
+      "borderWidth": "1px",
+      "appStyle": "light, flat, Tailwind/DaisyUI surfaces around the sequencer"
+    },
+    "hardwarePalette": {
+      "ink": "#ebe6d9",
+      "panel": "#e0dacb",
+      "paper": "#2b2926",
+      "led": "#e8452c",
+      "ledSoft": "#ffb4a6",
+      "current": "#c2260f",
+      "velocity": {
+        "v1": "#7d3427",
+        "v2": "#a53b2a",
+        "v3": "#cc412a"
+      },
+      "controlBorder": "#9a937f",
+      "control": "#d6cfbd",
+      "controlHover": "#c9c1ac",
+      "label": "#4a4640",
+      "beat": "#bdb6a3",
+      "stepA": "#4b4845",
+      "stepB": "#6a665f",
+      "help": "#6a655c",
+      "focus": "#1a1816",
+      "shine": "rgba(255,255,255,0.35)",
+      "shadow": "rgba(0,0,0,0.25)"
+    },
+    "knobPalette": {
+      "body": "#32302e",
+      "edge": "#5b5955",
+      "track": "#3f3c39",
+      "led": "#e8452c",
+      "pointer": "#f2f0ec"
+    },
+    "typography": {
+      "model": {
+        "size": "2rem",
+        "weight": 800,
+        "letterSpacing": "0.08em",
+        "color": "led"
+      },
+      "tagline": {
+        "size": "0.75rem",
+        "letterSpacing": "0.12em",
+        "transform": "uppercase",
+        "color": "label"
+      }
+    },
+    "look": "Fixed off-white hardware faceplate, dark step buttons, orange LED accents, independent of platform theme. Responsive via container width; grid scrolls horizontally when narrow."
+  },
+  "otherPages": [
+    {
+      "route": "/home",
+      "purpose": "Landing page with feature cards"
+    },
+    {
+      "route": "/incidents",
+      "purpose": "ServiceNow incident list (platform-specific; not ported)"
+    },
+    {
+      "route": "/lux-playground",
+      "purpose": "Component playground (not ported)"
+    }
+  ],
+  "portNotes": {
+    "audio": [
+      "Reuse the Web Audio graph described under drums, bass and fx: oscillators, biquad filters, convolver (generated IR), delay, gain nodes.",
+      "Verify each node used is supported by the installed react-native-audio-api version (BiquadFilter, Convolver, Delay, AudioBufferSource looping); substitute where missing.",
+      "Keep the look-ahead scheduler (25ms timer, 0.1s ahead) but schedule against AudioContext.currentTime; test for JS-thread jitter.",
+      "Create/resume the audio context from a user tap. Configure the iOS audio session for playback so sound plays with the silent switch on."
+    ],
+    "ui": [
+      "Rebuild UI in React Native (Lit/DaisyUI/Tailwind do not carry over). Suggested: Pressable step grid in a horizontal ScrollView on narrow widths, custom Knob with PanResponder or Gesture Handler + Reanimated (180px drag = full range, double-tap reset, snap stops).",
+      "Haptics via expo-haptics on step toggle and knob detents.",
+      "Accessibility: accessibilityRole/State on toggles and tabs, accessibilityActions increment/decrement on knobs, respect reduce-motion."
+    ],
+    "state": [
+      "Single typed app state (pattern, bass, params, fx, bpm, genre, mute); persist with AsyncStorage or expo-file-system; pattern import/export uses the encodings above."
+    ],
+    "localisation": "Strings are English; use an i18n library (e.g. i18next + expo-localization) if needed."
+  }
+}
